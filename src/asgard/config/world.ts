@@ -27,6 +27,16 @@ export const PLAYER = {
 	speed: 120, // px per second
 };
 
+// The land outside the fence, filling the rest of the screen: one landscape per side of the town.
+//   'forest': dense trees · 'hills': rolling hills and a few trees · 'water': a lake · 'meadow': open grass and flowers
+// The corners take the landscape of the side to their left or right (east or west).
+export const SURROUNDINGS: Record<'north' | 'east' | 'south' | 'west', 'forest' | 'hills' | 'water' | 'meadow'> = {
+	north: 'hills',
+	east: 'water',
+	south: 'forest',
+	west: 'forest',
+};
+
 // A name sign over each building
 export const BUILDING_LABELS = true;
 

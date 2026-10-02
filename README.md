@@ -40,7 +40,7 @@ The town starts empty. Everything in it is set in `src/asgard/config/`:
 | `agents.ts` | Agents: `name`, `role`, `task`, `spawn` (a house id or `{ x, y }`), `sprite`, and a `schedule` of `{ time: '07:45', destination: 'mayors-house', action: 'report' }` (or `destinationX`/`destinationY`, with optional `via` waypoints) |
 | `assets.ts` | Sprite sheets, house styles, props and characters, the only place that knows about the art |
 
-Positions are in world pixels, with 16 × 16 tiles. The art is Kenney's [Tiny Town](https://kenney.nl/assets/tiny-town) and [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) (CC0), in `public/asgard/assets/`. The types are in `src/asgard/types.ts`, the engine in `src/asgard/engine/` and the React screens in `src/asgard/ui/`.
+Positions are in world pixels, with 16 × 16 tiles. The art is Kenney's [Tiny Town](https://kenney.nl/assets/tiny-town), [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) and [Tiny Battle](https://kenney.nl/assets/tiny-battle) (CC0), in `public/asgard/assets/`. The types are in `src/asgard/types.ts`, the engine in `src/asgard/engine/` and the React screens in `src/asgard/ui/`.
 
 ## Colour palette
 
@@ -172,5 +172,5 @@ The source code is licensed under the [MIT License](LICENSE): feel free to learn
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL.
 - Typefaces: [Inter Tight](https://fonts.google.com/specimen/Inter+Tight) and [Bowlby One SC](https://fonts.google.com/specimen/Bowlby+One+SC) (KartTracker's logo), both under the SIL Open Font License.
 - Tool logos: [Simple Icons](https://simpleicons.org) (CC0).
-- Asgard's pixel art: [Kenney](https://kenney.nl) Tiny Town and Tiny Dungeon (CC0).
+- Asgard's pixel art: [Kenney](https://kenney.nl) Tiny Town, Tiny Dungeon and Tiny Battle (CC0).
 - Holiday data on the Når stenger ølsalget? page comes from the real app, which uses [webapi.no](https://webapi.no).

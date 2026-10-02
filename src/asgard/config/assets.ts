@@ -4,10 +4,12 @@
 // Included (both CC0, free for any use; licences next to the files in public/asgard/assets/):
 //   Kenney Tiny Town     https://kenney.nl/assets/tiny-town     ground, paths, houses, trees, props
 //   Kenney Tiny Dungeon  https://kenney.nl/assets/tiny-dungeon  characters
+//   Kenney Tiny Battle   https://kenney.nl/assets/tiny-battle   water, hills and more trees (the land outside the fence)
 
 export const SHEETS = {
 	town: { url: '/asgard/assets/tiny-town.png', frameWidth: 16, frameHeight: 16 },
 	dungeon: { url: '/asgard/assets/tiny-dungeon.png', frameWidth: 16, frameHeight: 16 },
+	battle: { url: '/asgard/assets/tiny-battle.png', frameWidth: 16, frameHeight: 16 },
 } as const;
 
 export type SheetKey = keyof typeof SHEETS;
@@ -102,6 +104,34 @@ export const BORDER_STYLES = {
 };
 
 export type BorderStyle = keyof typeof BORDER_STYLES;
+
+// The land outside the fence (SURROUNDINGS in ./world.ts). A sprite listed more often shows up more often.
+export const SCENERY = {
+	trees: [
+		{ sheet: 'town', frame: 16 },
+		{ sheet: 'town', frame: 16 },
+		{ sheet: 'town', frame: 28 },
+		{ sheet: 'battle', frame: 94 },
+		{ sheet: 'battle', frame: 112 },
+		{ sheet: 'battle', frame: 112 },
+		{ sheet: 'town', frame: 15 },
+	] as { sheet: SheetKey; frame: number }[],
+	hills: [{ sheet: 'battle', frame: 5 }] as { sheet: SheetKey; frame: number }[],
+	flowers: [{ sheet: 'town', frame: 2 }] as { sheet: SheetKey; frame: number }[],
+	// Water with grass shores: the open water, its four edges and its four (outside) corners
+	water: {
+		sheet: 'battle' as SheetKey,
+		center: 37,
+		top: 19,
+		bottom: 55,
+		left: 36,
+		right: 38,
+		topLeft: 18,
+		topRight: 20,
+		bottomLeft: 54,
+		bottomRight: 56,
+	},
+};
 
 // Decorations. `solid`: the player can't walk through it.
 export const PROPS = {

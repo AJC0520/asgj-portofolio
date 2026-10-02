@@ -3,9 +3,9 @@
 
 import Phaser from 'phaser';
 import { AGENTS } from '../config/agents';
-import { BORDER_STYLES, GROUND, HOUSE_STYLES, PATH_STYLES, PROPS as PROP_TYPES, SHEETS, type SheetKey } from '../config/assets';
+import { BORDER_STYLES, GROUND, HOUSE_STYLES, PATH_STYLES, PROPS as PROP_TYPES, SCENERY, SHEETS, type SheetKey } from '../config/assets';
 import { BUILDINGS } from '../config/buildings';
-import { AGENT_SPEED, BORDER, BUILDING_LABELS, DEBUG, INTERACT_RADIUS, PATHS, PLAYER, PROPS, WANDER, WORLD } from '../config/world';
+import { AGENT_SPEED, BORDER, BUILDING_LABELS, DEBUG, SURROUNDINGS, INTERACT_RADIUS, PATHS, PLAYER, PROPS, WANDER, WORLD } from '../config/world';
 import type { Agent, Building, Occupant, Plan, Point, Sprite, Target } from '../types';
 import type { Bus } from './bus';
 import { createClock } from './clock';
@@ -58,6 +58,7 @@ export class AsgardScene extends Phaser.Scene {
 		// The (simulated) day starts now that the town is ready, not while it was loading
 		this.clock = createClock();
 		const t = WORLD.tileSize;
+		this.buildSurroundings();
 		const solid = this.buildMap();
 		this.solid = solid;
 		if (BUILDING_LABELS) this.labelBuildings();
@@ -182,14 +183,8 @@ export class AsgardScene extends Phaser.Scene {
 		this.sharpenText();
 	}
 
-	// Ground, paths, houses and props as tile layers. Returns the layer the player collides with.
-	private buildMap() {
-		const t = WORLD.tileSize;
-		const cols = Math.ceil(WORLD.width / t);
-		const rows = Math.ceil(WORLD.height / t);
-		const map = this.make.tilemap({ tileWidth: t, tileHeight: t, width: cols, height: rows });
-
-		// Every sheet becomes a tileset; a tile's index is its sheet's first index plus its frame
+	// Every sheet becomes a tileset of a map; a tile's index is its sheet's first index plus its frame
+	private tilesetsFor(map: Phaser.Tilemaps.Tilemap) {
 		const first: Partial<Record<SheetKey, number>> = {};
 		const tilesets: Phaser.Tilemaps.Tileset[] = [];
 		let next = 0;
@@ -199,19 +194,96 @@ export class AsgardScene extends Phaser.Scene {
 			first[key] = next;
 			next += (image.width / sheet.frameWidth) * (image.height / sheet.frameHeight);
 		}
-		const index = (sprite: Sprite) => first[sprite.sheet]! + sprite.frame;
+		return { tilesets, index: (sprite: Sprite) => first[sprite.sheet]! + sprite.frame };
+	}
+
+	// The land outside the fence: a wide ring around the town (deep enough to fill any screen), with a forest, hills,
+	// a lake or a meadow on each side (SURROUNDINGS). Drawn underneath the town; nobody can walk out there.
+	private buildSurroundings() {
+		const t = WORLD.tileSize;
+		const cols = Math.ceil(WORLD.width / t);
+		const rows = Math.ceil(WORLD.height / t);
+		const ring = 40; // tiles beyond the town on every side
+		const map = this.make.tilemap({ tileWidth: t, tileHeight: t, width: cols + ring * 2, height: rows + ring * 2 });
+		const { tilesets, index } = this.tilesetsFor(map);
+		const at = { x: -ring * t, y: -ring * t };
+		const ground = map.createBlankLayer('out-ground', tilesets, at.x, at.y)!.setDepth(-3);
+		const water = map.createBlankLayer('out-water', tilesets, at.x, at.y)!.setDepth(-2);
+		const decor = map.createBlankLayer('out-decor', tilesets, at.x, at.y)!.setDepth(-1);
+
+		// c, r: tile position relative to the town (0, 0 = its top-left tile). What's out there, and how far from the fence.
+		const landscapeAt = (c: number, r: number) => {
+			if (c < 0) return { kind: SURROUNDINGS.west, depth: -c };
+			if (c >= cols) return { kind: SURROUNDINGS.east, depth: c - cols + 1 };
+			if (r < 0) return { kind: SURROUNDINGS.north, depth: -r };
+			if (r >= rows) return { kind: SURROUNDINGS.south, depth: r - rows + 1 };
+			return null; // the town itself
+		};
+		const gap = 0; // tiles of open grass just outside the fence (0: the land starts right at it)
+		const isWater = (c: number, r: number) => {
+			const land = landscapeAt(c, r);
+			return !!land && land.kind === 'water' && land.depth > gap;
+		};
+		const chance = (c: number, r: number, salt: number) => this.hash(c * 7 + salt, r * 13 - salt) / 0xffffffff;
+
+		for (let r = -ring; r < rows + ring; r++) {
+			for (let c = -ring; c < cols + ring; c++) {
+				const tc = c + ring;
+				const tr = r + ring;
+				ground.putTileAt(index({ sheet: GROUND.sheet, frame: this.pickAt(GROUND.frames, c, r) }), tc, tr);
+				const land = landscapeAt(c, r);
+				if (!land || land.depth <= gap) continue;
+
+				if (isWater(c, r)) {
+					// Shore tiles where the water meets land
+					const w = SCENERY.water;
+					const n = !isWater(c, r - 1);
+					const s = !isWater(c, r + 1);
+					const west = !isWater(c - 1, r);
+					const east = !isWater(c + 1, r);
+					const frame =
+						n && west ? w.topLeft : n && east ? w.topRight : s && west ? w.bottomLeft : s && east ? w.bottomRight : n ? w.top : s ? w.bottom : west ? w.left : east ? w.right : w.center;
+					water.putTileAt(index({ sheet: w.sheet, frame }), tc, tr);
+					continue;
+				}
+
+				// Thick from the first row (often all you see on a normal screen), and thicker further out
+				const deep = Math.min(1, (land.depth - gap - 1) / 3);
+				const roll = chance(c, r, 1);
+				if (land.kind === 'forest' && roll < 0.6 + 0.3 * deep) decor.putTileAt(index(this.pickAt(SCENERY.trees, c, r)), tc, tr);
+				else if (land.kind === 'hills' && roll < 0.35 + 0.2 * deep) decor.putTileAt(index(this.pickAt(SCENERY.hills, c, r)), tc, tr);
+				else if (land.kind === 'hills' && roll > 0.85) decor.putTileAt(index(this.pickAt(SCENERY.trees, c, r)), tc, tr);
+				else if (land.kind === 'meadow' && roll < 0.06) decor.putTileAt(index(this.pickAt(SCENERY.trees, c, r)), tc, tr);
+				else if (land.kind === 'meadow' && roll > 0.9) decor.putTileAt(index(this.pickAt(SCENERY.flowers, c, r)), tc, tr);
+			}
+		}
+	}
+
+	// A fixed scatter (the same every time): a hash of a tile's position, so no pattern shows
+	private hash(c: number, r: number) {
+		let h = Math.imul(c, 374761393) + Math.imul(r, 668265263);
+		h = Math.imul(h ^ (h >>> 13), 1274126177);
+		return (h ^ (h >>> 16)) >>> 0;
+	}
+
+	private pickAt<T>(list: T[], c: number, r: number) {
+		return list[this.hash(c, r) % list.length];
+	}
+
+	// Ground, paths, houses and props as tile layers. Returns the layer the player collides with.
+	private buildMap() {
+		const t = WORLD.tileSize;
+		const cols = Math.ceil(WORLD.width / t);
+		const rows = Math.ceil(WORLD.height / t);
+		const map = this.make.tilemap({ tileWidth: t, tileHeight: t, width: cols, height: rows });
+		const { tilesets, index } = this.tilesetsFor(map);
 
 		const ground = map.createBlankLayer('ground', tilesets)!;
 		const paths = map.createBlankLayer('paths', tilesets)!;
 		const decor = map.createBlankLayer('decor', tilesets)!;
 		const solid = map.createBlankLayer('solid', tilesets)!;
 
-		// A fixed scatter (the same every time) of the ground's frames: a hash of the tile's position, so no pattern shows
-		const pick = <T>(list: T[], c: number, r: number) => {
-			let h = Math.imul(c, 374761393) + Math.imul(r, 668265263);
-			h = Math.imul(h ^ (h >>> 13), 1274126177);
-			return list[((h ^ (h >>> 16)) >>> 0) % list.length];
-		};
+		const pick = <T>(list: T[], c: number, r: number) => this.pickAt(list, c, r);
 
 		for (let r = 0; r < rows; r++) {
 			for (let c = 0; c < cols; c++) ground.putTileAt(index({ sheet: GROUND.sheet, frame: pick(GROUND.frames, c, r) }), c, r);
