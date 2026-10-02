@@ -20,6 +20,8 @@ export function createGame(parent: HTMLElement, bus: Bus) {
 	return {
 		setInputEnabled: (enabled: boolean) => scene.setInputEnabled(enabled),
 		statusOf: (agentId: string) => scene.statusOf(agentId),
+		occupantsOf: (buildingId: string) => scene.occupantsOf(buildingId),
+		taskOf: (agentId: string) => scene.taskOf(agentId),
 		destroy: () => game.destroy(true),
 	};
 }

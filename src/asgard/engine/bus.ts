@@ -6,7 +6,6 @@ export type Events = {
 	near: Target | null; // what the player is standing next to (null: nothing)
 	interact: Target; // the player pressed the interact key next to it
 	pointer: { x: number; y: number; col: number; row: number } | null; // debug: world position under the mouse
-	clock: string; // the town's time, 'HH:MM'
 	progress: number; // how much of the town's pictures have loaded, 0 to 1
 	ready: true; // the town is built and the game is running
 };

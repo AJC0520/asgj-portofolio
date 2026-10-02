@@ -5,36 +5,41 @@ import Phaser from 'phaser';
 import { AGENTS } from '../config/agents';
 import { BORDER_STYLES, GROUND, HOUSE_STYLES, PATH_STYLES, PROPS as PROP_TYPES, SHEETS, type SheetKey } from '../config/assets';
 import { BUILDINGS } from '../config/buildings';
-import { AGENT_SPEED, BORDER, DEBUG, INTERACT_RADIUS, PATHS, PLAYER, PROPS, WORLD } from '../config/world';
-import type { Agent, Point, ScheduleEntry, Sprite, Target } from '../types';
+import { AGENT_SPEED, BORDER, BUILDING_LABELS, DEBUG, INTERACT_RADIUS, PATHS, PLAYER, PROPS, WANDER, WORLD } from '../config/world';
+import type { Agent, Building, Occupant, Plan, Point, Sprite, Target } from '../types';
 import type { Bus } from './bus';
 import { createClock } from './clock';
-import { destinationName, destinationOf, doorOf, entriesBetween, entryAt, formatTime, resolvePlace } from './schedule';
+import { destinationName, destinationOf, doorOf, formatTime, planAt, planKey, resolvePlace } from './schedule';
 
 type Walker = {
 	agent: Agent;
 	sprite: Phaser.GameObjects.Sprite;
 	label: Phaser.GameObjects.Text;
 	route: Point[]; // points still to walk through; empty when standing still
-	entry?: ScheduleEntry; // the schedule entry it's carrying out
+	plan: Plan; // what it's doing: an errand, work, or free time
+	key: string; // planKey(plan), to notice when the plan changes
+	inside?: Building; // the building it's in (working), out of sight
+	restUntil: number; // free time: when it sets off for the next stroll (scene time, ms)
 	step: number; // walking time, for the wobble
 };
 
 const WOBBLE = 7; // degrees a character rocks while walking
+const FADE_MS = 250; // going in or out of a door
 
 export class AsgardScene extends Phaser.Scene {
 	private bus: Bus;
 	private clock!: ReturnType<typeof createClock>;
+	private clockSign!: Phaser.GameObjects.Text;
 	private player!: Phaser.Types.Physics.Arcade.SpriteWithDynamicBody;
 	private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
 	private walkers: Walker[] = [];
 	private near: Target | null = null;
 	private inputEnabled = true;
-	private lastMinutes?: number;
 	private lastClock = '';
 	private playerStep = 0;
 	private debug?: Phaser.GameObjects.Graphics;
 	private pointerInside = false;
+	private solid!: Phaser.Tilemaps.TilemapLayer;
 
 	constructor(bus: Bus) {
 		super('asgard');
@@ -54,6 +59,15 @@ export class AsgardScene extends Phaser.Scene {
 		this.clock = createClock();
 		const t = WORLD.tileSize;
 		const solid = this.buildMap();
+		this.solid = solid;
+		if (BUILDING_LABELS) this.labelBuildings();
+
+		// The town's clock: a sign just inside the fence's top-right corner, in the same style as the building signs
+		this.clockSign = this.add
+			.text(WORLD.width - t - 3, t + 3, '', this.signStyle({ x: 12, y: 6 }))
+			.setOrigin(1, 0)
+			.setScale(1 / 3)
+			.setDepth(25);
 
 		this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
 
@@ -63,20 +77,21 @@ export class AsgardScene extends Phaser.Scene {
 		this.player.setCollideWorldBounds(true).setDepth(20);
 		this.physics.add.collider(this.player, solid);
 
-		// Agents start wherever their schedule has them right now (or at their spawn)
+		// Agents start where their plan has them right now: at an errand, inside at work, or out strolling near home
 		const now = this.clock.now();
 		for (const agent of AGENTS) {
-			const entry = entryAt(agent, now);
-			const at = entry ? destinationOf(entry) : resolvePlace(agent.spawn);
+			const plan = planAt(agent, now);
+			const at = plan.kind === 'errand' ? destinationOf(plan.entry) : plan.kind === 'work' ? doorOf(plan.building) : this.strollPoint(agent);
 			const sprite = this.add.sprite(at.x, at.y, agent.sprite.sheet, agent.sprite.frame).setDepth(10);
 			const label = this.add
 				.text(at.x, at.y - t, agent.name, { fontFamily: 'monospace', fontSize: '24px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
 				.setOrigin(0.5, 1)
 				.setScale(1 / 3)
 				.setDepth(30);
-			this.walkers.push({ agent, sprite, label, route: [], entry, step: 0 });
+			const walker: Walker = { agent, sprite, label, route: [], plan, key: planKey(plan), restUntil: 0, step: 0 };
+			if (plan.kind === 'work') this.goInside(walker, plan.building, false);
+			this.walkers.push(walker);
 		}
-		this.lastMinutes = now;
 
 		// Camera: the whole town fitted to the window, or (with a number zoom) a close-up that follows the player
 		const camera = this.cameras.main;
@@ -117,6 +132,24 @@ export class AsgardScene extends Phaser.Scene {
 				this.pointerInside = false;
 				this.bus.emit('pointer', null);
 			});
+		}
+	}
+
+	// The look of the town's signs (building names, the clock). Drawn at 3× and scaled down, so it stays sharp.
+	private signStyle(padding: { x: number; y: number }): Phaser.Types.GameObjects.Text.TextStyle {
+		return { fontFamily: 'monospace', fontSize: '24px', color: '#ffe9a8', backgroundColor: '#1b1b1bcc', padding };
+	}
+
+	// A small dark sign with the building's name, centred just above its roof
+	private labelBuildings() {
+		const t = WORLD.tileSize;
+		for (const building of BUILDINGS) {
+			const width = Math.max(...HOUSE_STYLES[building.style].tiles.map((row) => row.length)) * t;
+			this.add
+				.text(building.x + width / 2, building.y - 2, building.name, this.signStyle({ x: 10, y: 4 }))
+				.setOrigin(0.5, 1)
+				.setScale(1 / 3)
+				.setDepth(25);
 		}
 	}
 
@@ -229,7 +262,7 @@ export class AsgardScene extends Phaser.Scene {
 	update(_time: number, delta: number) {
 		const dt = Math.min(delta, 50) / 1000;
 		this.movePlayer(dt);
-		this.runSchedules();
+		this.runPlans();
 		this.moveAgents(dt);
 		this.findNear();
 		if (this.debug) this.drawDebug();
@@ -250,24 +283,67 @@ export class AsgardScene extends Phaser.Scene {
 		this.player.setAngle(Math.sin(this.playerStep * 14) * WOBBLE * (vx || vy ? 1 : 0));
 	}
 
-	// Start the walks whose time has come since the last frame
-	private runSchedules() {
+	// Each agent's plan for this moment; when it changes, set off for the new one
+	private runPlans() {
 		const now = this.clock.now();
 		const clock = formatTime(now);
 		if (clock !== this.lastClock) {
 			this.lastClock = clock;
-			this.bus.emit('clock', clock);
+			this.clockSign.setText(clock);
 		}
-		if (this.lastMinutes === undefined || now === this.lastMinutes) return;
 		for (const walker of this.walkers) {
-			const due = entriesBetween(walker.agent, this.lastMinutes, now);
-			const entry = due[due.length - 1]; // if several are due at once, the latest wins
-			if (entry) {
-				walker.entry = entry;
-				walker.route = [...(entry.via ?? []), destinationOf(entry)];
+			const plan = planAt(walker.agent, now);
+			const key = planKey(plan);
+			if (key === walker.key) continue;
+			walker.plan = plan;
+			walker.key = key;
+			// Leaving work (or anything else) means coming out of the building first
+			if (walker.inside && !(plan.kind === 'work' && plan.building === walker.inside)) this.comeOut(walker);
+			if (plan.kind === 'errand') walker.route = [...(plan.entry.via ?? []), destinationOf(plan.entry)];
+			else if (plan.kind === 'work') walker.route = walker.inside ? [] : [doorOf(plan.building)];
+			else {
+				walker.route = [];
+				walker.restUntil = this.time.now + Phaser.Math.Between(300, 1500);
 			}
 		}
-		this.lastMinutes = now;
+	}
+
+	// A random spot to stroll to: near home, on open ground (not on a house, a tree or the fence)
+	private strollPoint(agent: Agent): Point {
+		const home = resolvePlace(agent.wander?.around ?? agent.spawn);
+		const radius = agent.wander?.radius ?? WANDER.radius;
+		const t = WORLD.tileSize;
+		for (let tries = 0; tries < 20; tries++) {
+			const angle = Math.random() * Math.PI * 2;
+			const distance = Math.sqrt(Math.random()) * radius;
+			const x = Phaser.Math.Clamp(home.x + Math.cos(angle) * distance, t * 1.5, WORLD.width - t * 1.5);
+			const y = Phaser.Math.Clamp(home.y + Math.sin(angle) * distance, t * 1.5, WORLD.height - t * 1.5);
+			if (!this.solid.getTileAtWorldXY(x, y)) return { x: Math.round(x), y: Math.round(y) };
+		}
+		return home;
+	}
+
+	// Into a building: fades out at the door, and from then on it's out of sight (and shows up in the building's menu)
+	private goInside(walker: Walker, building: Building, animate = true) {
+		walker.inside = building;
+		walker.route = [];
+		const door = doorOf(building);
+		walker.sprite.setPosition(door.x, door.y);
+		const hide = () => {
+			walker.sprite.setVisible(false);
+			walker.label.setVisible(false);
+		};
+		if (!animate) return hide();
+		this.tweens.add({ targets: [walker.sprite, walker.label], alpha: 0, duration: FADE_MS, onComplete: hide });
+	}
+
+	// Out of the building: appears at its door
+	private comeOut(walker: Walker) {
+		const door = doorOf(walker.inside!);
+		walker.inside = undefined;
+		walker.sprite.setPosition(door.x, door.y).setVisible(true).setAlpha(0);
+		walker.label.setVisible(true).setAlpha(0);
+		this.tweens.add({ targets: [walker.sprite, walker.label], alpha: 1, duration: FADE_MS });
 	}
 
 	private moveAgents(dt: number) {
@@ -294,6 +370,18 @@ export class AsgardScene extends Phaser.Scene {
 			walker.step = walking ? walker.step + dt : 0;
 			sprite.setAngle(walking ? Math.sin(walker.step * 12) * WOBBLE : 0);
 			label.setPosition(sprite.x, sprite.y - WORLD.tileSize / 2 - 1);
+			if (walking || walker.inside) continue;
+
+			// Standing still: at work's door, go in; in free time, rest a moment, then stroll somewhere new
+			if (walker.plan.kind === 'work') this.goInside(walker, walker.plan.building);
+			else if (walker.plan.kind === 'free' && this.time.now >= walker.restUntil) {
+				walker.route = [this.strollPoint(walker.agent)];
+				const [min, max] = WANDER.pause;
+				// The rest starts once it arrives: the walk takes roughly distance / speed
+				const to = walker.route[0];
+				const walkMs = (Math.hypot(to.x - sprite.x, to.y - sprite.y) / speed) * 1000;
+				walker.restUntil = this.time.now + walkMs + Phaser.Math.Between(min * 1000, max * 1000);
+			}
 		}
 	}
 
@@ -305,11 +393,8 @@ export class AsgardScene extends Phaser.Scene {
 			const distance = Math.hypot(point.x - x, point.y - y);
 			if (distance <= INTERACT_RADIUS && (!best || distance < best.distance)) best = { target, distance };
 		};
-		for (const walker of this.walkers) consider({ kind: 'agent', agent: walker.agent }, walker.sprite);
-		for (const building of BUILDINGS) {
-			const agent = AGENTS.find((a) => a.id === building.agent);
-			consider({ kind: 'building', building, agent }, doorOf(building));
-		}
+		for (const walker of this.walkers) if (!walker.inside) consider({ kind: 'agent', agent: walker.agent }, walker.sprite);
+		for (const building of BUILDINGS) consider({ kind: 'building', building }, doorOf(building));
 		const target = (best as { target: Target } | null)?.target ?? null;
 		const id = (value: Target | null) => (value ? (value.kind === 'agent' ? `a:${value.agent.id}` : `b:${value.building.id}`) : '');
 		if (id(target) !== id(this.near)) {
@@ -324,7 +409,7 @@ export class AsgardScene extends Phaser.Scene {
 		// Reach around everything you can interact with
 		const px = 1 / this.cameras.main.zoom; // one screen pixel
 		g.lineStyle(px, 0xffff00, 0.6);
-		for (const walker of this.walkers) g.strokeCircle(walker.sprite.x, walker.sprite.y, INTERACT_RADIUS);
+		for (const walker of this.walkers) if (!walker.inside) g.strokeCircle(walker.sprite.x, walker.sprite.y, INTERACT_RADIUS);
 		for (const building of BUILDINGS) {
 			const door = doorOf(building);
 			g.strokeCircle(door.x, door.y, INTERACT_RADIUS);
@@ -357,10 +442,32 @@ export class AsgardScene extends Phaser.Scene {
 	// What an agent is doing right now, in words
 	statusOf(agentId: string): string {
 		const walker = this.walkers.find((w) => w.agent.id === agentId);
-		const entry = walker?.entry;
-		if (!walker || !entry) return 'At home';
-		const where = destinationName(entry);
-		if (walker.route.length) return `Walking to ${where}${entry.action ? ` (${entry.action})` : ''}`;
-		return entry.action ? `${entry.action[0].toUpperCase()}${entry.action.slice(1)} at ${where}` : `At ${where}`;
+		if (!walker) return '';
+		const { plan, route } = walker;
+		if (walker.inside) return `Working at ${walker.inside.name}`;
+		if (plan.kind === 'work') return `On the way to work at ${plan.building.name}`;
+		if (plan.kind === 'errand') {
+			const where = destinationName(plan.entry);
+			const action = plan.entry.action;
+			if (route.length) return `Walking to ${where}${action ? ` (${action})` : ''}`;
+			return action ? `${action[0].toUpperCase()}${action.slice(1)} at ${where}` : `At ${where}`;
+		}
+		return route.length ? 'Strolling around town' : 'Taking a break';
+	}
+
+	// What an agent is working on right now: its shift's task at work (or on the way), its errand's action, or nothing
+	taskOf(agentId: string): string | undefined {
+		const plan = this.walkers.find((w) => w.agent.id === agentId)?.plan;
+		if (plan?.kind === 'work') return plan.shift.task;
+		if (plan?.kind === 'errand' && plan.entry.action) return plan.entry.action[0].toUpperCase() + plan.entry.action.slice(1);
+		return undefined;
+	}
+
+	// Who lives or works in a building (its `agent`, and anyone whose work is there), and whether they're in now
+	occupantsOf(buildingId: string): Occupant[] {
+		const building = BUILDINGS.find((b) => b.id === buildingId);
+		return this.walkers
+			.filter((w) => w.agent.id === building?.agent || w.agent.work?.at === buildingId)
+			.map((w) => ({ agent: w.agent, inside: w.inside?.id === buildingId, status: this.statusOf(w.agent.id), task: this.taskOf(w.agent.id) }));
 	}
 }

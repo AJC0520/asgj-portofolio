@@ -22,9 +22,9 @@ export const BUILDINGS: Building[] = [
     {
      id: 'mayors-house',
      name: "The Mayor's House",
-     x: 432,
-     y: 160,
-     style: 'wood-chimney',
+     x: 270,
+     y: 100,
+     style: 'town-hall',
      agent: 'mayor',
      description: 'Where reports end up.',
    },

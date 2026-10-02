@@ -1,4 +1,4 @@
-// The town: the Phaser canvas, with React on top of it (the loading screen, the clock, the controls and "press E" hints,
+// The town: the Phaser canvas, with React on top of it (the loading screen, the controls and "press E" hints,
 // the menu and debug readouts).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -23,7 +23,6 @@ export function Town() {
 	const [loaderGone, setLoaderGone] = useState(false);
 	const [near, setNear] = useState<Target | null>(null);
 	const [open, setOpen] = useState<Target | null>(null);
-	const [clock, setClock] = useState('');
 	const [pointer, setPointer] = useState<Events['pointer']>(null);
 
 	// Start the game (Phaser is only downloaded now), and stop it when leaving
@@ -34,7 +33,6 @@ export function Town() {
 		const off = [
 			bus.on('near', setNear),
 			bus.on('interact', setOpen),
-			bus.on('clock', setClock),
 			bus.on('pointer', setPointer),
 			bus.on('progress', (value) => raise(0.55 + 0.4 * value)),
 			bus.on('ready', () => setReady(true)),
@@ -78,7 +76,6 @@ export function Town() {
 				<a className="asgard-button small" href="/#projects/asgard">
 					← Back to the portfolio
 				</a>
-				{clock && <span className="asgard-clock">{clock}</span>}
 			</div>
 
 			{loaderGone && !open && (
@@ -96,7 +93,15 @@ export function Town() {
 				</p>
 			)}
 
-			{open && <InteractionMenu target={open} statusOf={(id) => game.current?.statusOf(id) ?? ''} onClose={() => setOpen(null)} />}
+			{open && (
+				<InteractionMenu
+					target={open}
+					statusOf={(id) => game.current?.statusOf(id) ?? ''}
+					taskOf={(id) => game.current?.taskOf(id)}
+					occupantsOf={(id) => game.current?.occupantsOf(id) ?? []}
+					onClose={() => setOpen(null)}
+				/>
+			)}
 
 			{DEBUG && pointer && (
 				<p className="asgard-debug">

@@ -1,10 +1,10 @@
-// The schedule engine: turns the clock and an agent's schedule into where it should be going.
+// The schedule engine: turns the clock and an agent's errands and working hours into what it should be doing.
 // No Phaser here: just data in, data out.
 
 import { BUILDINGS } from '../config/buildings';
 import { HOUSE_STYLES } from '../config/assets';
-import { WORLD } from '../config/world';
-import type { Agent, Building, Place, Point, ScheduleEntry } from '../types';
+import { ERRAND_MINUTES, WORLD } from '../config/world';
+import type { Agent, Building, Place, Plan, Point, ScheduleEntry, Shift } from '../types';
 
 export const DAY = 24 * 60; // minutes
 
@@ -48,25 +48,41 @@ export function destinationName(entry: ScheduleEntry): string {
 	return `${entry.destinationX}, ${entry.destinationY}`;
 }
 
-// The schedule sorted by time, with each entry's time in minutes
-export function sortedSchedule(agent: Agent) {
-	return (agent.schedule ?? [])
-		.map((entry) => ({ entry, at: parseTime(entry.time) }))
-		.sort((a, b) => a.at - b.at);
+// Is `minutes` within [from, to)? Handles ranges that run past midnight.
+const within = (minutes: number, from: number, to: number) => (from <= to ? minutes >= from && minutes < to : minutes >= from || minutes < to);
+
+// The errand going on at a given time: an entry from its `time` for `duration` minutes. If two overlap, the most
+// recently started one wins.
+export function errandAt(agent: Agent, minutes: number): ScheduleEntry | undefined {
+	let best: { entry: ScheduleEntry; since: number } | undefined;
+	for (const entry of agent.schedule ?? []) {
+		const from = parseTime(entry.time);
+		const to = (from + (entry.duration ?? ERRAND_MINUTES)) % DAY;
+		if (!within(minutes, from, to)) continue;
+		const since = (minutes - from + DAY) % DAY;
+		if (!best || since < best.since) best = { entry, since };
+	}
+	return best?.entry;
 }
 
-// The entry in force at a given time: the last one that has started. Before the first entry of the day,
-// that's yesterday's last one (schedules repeat daily). Undefined if the schedule is empty.
-export function entryAt(agent: Agent, minutes: number): ScheduleEntry | undefined {
-	const schedule = sortedSchedule(agent);
-	if (!schedule.length) return undefined;
-	const started = schedule.filter((item) => item.at <= minutes);
-	return (started.length ? started[started.length - 1] : schedule[schedule.length - 1]).entry;
+// The shift the agent is working right now, if any
+export function shiftAt(agent: Agent, minutes: number): Shift | undefined {
+	return (agent.work?.hours ?? []).find((shift) => within(minutes, parseTime(shift.from), parseTime(shift.to)));
 }
 
-// Entries whose time falls in (from, to], handling midnight. Used every tick to start walks on time.
-export function entriesBetween(agent: Agent, from: number, to: number): ScheduleEntry[] {
-	const schedule = sortedSchedule(agent);
-	const inRange = (at: number) => (from <= to ? at > from && at <= to : at > from || at <= to);
-	return schedule.filter((item) => inRange(item.at)).map((item) => item.entry);
+// What the agent should be doing now: an errand first, then work, otherwise free time
+export function planAt(agent: Agent, minutes: number): Plan {
+	const entry = errandAt(agent, minutes);
+	if (entry) return { kind: 'errand', entry };
+	const shift = shiftAt(agent, minutes);
+	if (agent.work && shift) {
+		const building = buildingById(agent.work.at);
+		if (!building) throw new Error(`Asgard: ${agent.name} works at "${agent.work.at}", but there is no building with that id.`);
+		return { kind: 'work', building, shift };
+	}
+	return { kind: 'free' };
 }
+
+// Plans compare equal when they mean the same thing (so a new plan only starts when something changes)
+export const planKey = (plan: Plan) =>
+	plan.kind === 'errand' ? `errand:${plan.entry.time}:${plan.entry.destination ?? `${plan.entry.destinationX},${plan.entry.destinationY}`}` : plan.kind === 'work' ? `work:${plan.building.id}:${plan.shift.from}` : 'free';

@@ -25,12 +25,26 @@ export interface Building {
 export interface Agent {
 	id: string; // unique (e.g. 'agent-a')
 	name: string;
-	role: string; // what the agent is: shown in its menu
-	task: string; // what it's doing right now: shown in its menu
-	spawn: Place; // where it starts, usually its house's id
+	role: string; // what the agent is (e.g. 'Collects news from around town'): shown in its menu
+	spawn: Place; // where it lives: a building id or { x, y }. It wanders around here in its free time.
 	sprite: Sprite; // what it looks like (see CHARACTERS in ./config/assets.ts)
 	speed?: number; // walking speed in pixels per second (default: AGENT_SPEED in ./config/world.ts)
-	schedule?: ScheduleEntry[]; // where it goes and when (empty: it stays put)
+	work?: Work; // where and when it works: inside that building, out of sight
+	schedule?: ScheduleEntry[]; // errands: go somewhere at a set time and do something there
+	wander?: { around?: Place; radius?: number }; // free time: where it strolls (default: around `spawn`, WANDER.radius)
+}
+
+// Working hours. During them the agent walks to the building and goes inside, and its menu shows it there,
+// with the shift's task. Several shifts are fine; a shift can run past midnight (e.g. from '22:00' to '06:00').
+export interface Work {
+	at: string; // a building id
+	hours: Shift[];
+}
+
+export interface Shift {
+	from: string; // 24-hour 'HH:MM'
+	to: string;
+	task?: string; // what it works on during this shift (e.g. 'Summarising reports'): its current task in the menus
 }
 
 // One stop in an agent's day. Give either a building id (`destination`) or coordinates (`destinationX`/`destinationY`).
@@ -41,7 +55,14 @@ export interface ScheduleEntry {
 	destinationY?: number;
 	via?: Point[]; // optional points to walk through on the way (to follow a path instead of cutting across)
 	action?: string; // what it does there (e.g. 'report'); shown in its menu while it does it
+	duration?: number; // minutes it stays, counted from `time` (default: ERRAND_MINUTES in ./config/world.ts)
 }
+
+// What an agent does at a given moment: an errand comes first, then work, otherwise it's free (and wanders)
+export type Plan = { kind: 'errand'; entry: ScheduleEntry } | { kind: 'work'; building: Building; shift: Shift } | { kind: 'free' };
+
+// Someone who lives or works in a building, and whether they're in there right now
+export type Occupant = { agent: Agent; inside: boolean; status: string; task?: string };
 
 // A rectangle of dirt path, snapped to the 16 px grid
 export interface PathArea {
@@ -59,4 +80,4 @@ export interface Prop {
 }
 
 // What the player is standing next to
-export type Target = { kind: 'agent'; agent: Agent } | { kind: 'building'; building: Building; agent?: Agent };
+export type Target = { kind: 'agent'; agent: Agent } | { kind: 'building'; building: Building };

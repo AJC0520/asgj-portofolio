@@ -262,14 +262,6 @@ kbd {
 	gap: 12px;
 }
 
-.asgard-clock {
-	padding: 6px 12px;
-	border-radius: 8px;
-	background: var(--asgard-panel);
-	font-family: ui-monospace, monospace;
-	font-size: 15px;
-}
-
 .asgard-hint {
 	position: absolute;
 	bottom: 24px;
@@ -354,6 +346,33 @@ kbd {
 
 .asgard-menu dd {
 	margin: 0;
+}
+
+.asgard-occupant {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-self: stretch;
+	padding-top: 10px;
+	border-top: 1px solid rgba(243, 236, 216, 0.2);
+}
+
+.asgard-occupant h3 {
+	margin: 0;
+	font-size: 17px;
+}
+
+.asgard-badge {
+	margin-left: 6px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--asgard-accent);
+	color: #1b1b1b;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	vertical-align: 2px;
 }
 
 .asgard-muted {
