@@ -63,10 +63,8 @@ export class AsgardScene extends Phaser.Scene {
 		if (BUILDING_LABELS) this.labelBuildings();
 
 		// The town's clock: a sign just inside the fence's top-right corner, in the same style as the building signs
-		this.clockSign = this.add
-			.text(WORLD.width - t - 3, t + 3, '', this.signStyle({ x: 12, y: 6 }))
+		this.clockSign = this.addText(WORLD.width - t - 3, t + 3, '', this.signStyle({ x: 4, y: 2 }))
 			.setOrigin(1, 0)
-			.setScale(1 / 3)
 			.setDepth(25);
 
 		this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
@@ -83,10 +81,8 @@ export class AsgardScene extends Phaser.Scene {
 			const plan = planAt(agent, now);
 			const at = plan.kind === 'errand' ? destinationOf(plan.entry) : plan.kind === 'work' ? doorOf(plan.building) : this.strollPoint(agent);
 			const sprite = this.add.sprite(at.x, at.y, agent.sprite.sheet, agent.sprite.frame).setDepth(10);
-			const label = this.add
-				.text(at.x, at.y - t, agent.name, { fontFamily: 'monospace', fontSize: '24px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
+			const label = this.addText(at.x, at.y - t, agent.name, { fontFamily: 'monospace', fontSize: '8px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 2 })
 				.setOrigin(0.5, 1)
-				.setScale(1 / 3)
 				.setDepth(30);
 			const walker: Walker = { agent, sprite, label, route: [], plan, key: planKey(plan), restUntil: 0, step: 0 };
 			if (plan.kind === 'work') this.goInside(walker, plan.building, false);
@@ -102,6 +98,7 @@ export class AsgardScene extends Phaser.Scene {
 		} else {
 			camera.setBounds(0, 0, WORLD.width, WORLD.height);
 			camera.setZoom(WORLD.zoom);
+			this.sharpenText();
 			camera.startFollow(this.player, true, 0.15, 0.15);
 		}
 
@@ -135,9 +132,29 @@ export class AsgardScene extends Phaser.Scene {
 		}
 	}
 
-	// The look of the town's signs (building names, the clock). Drawn at 3× and scaled down, so it stays sharp.
+	// The look of the town's signs (building names, the clock)
 	private signStyle(padding: { x: number; y: number }): Phaser.Types.GameObjects.Text.TextStyle {
-		return { fontFamily: 'monospace', fontSize: '24px', color: '#ffe9a8', backgroundColor: '#1b1b1bcc', padding };
+		return { fontFamily: 'monospace', fontSize: '8px', color: '#ffe9a8', backgroundColor: '#1b1b1bcc', padding };
+	}
+
+	// All text goes through here. It's sized in world pixels, and re-rendered at the camera's zoom (see sharpenText),
+	// so each letter is drawn at its real size on screen, smooth, instead of being scaled up blocky.
+	private texts: Phaser.GameObjects.Text[] = [];
+
+	private addText(x: number, y: number, content: string, style: Phaser.Types.GameObjects.Text.TextStyle) {
+		const text = this.add.text(x, y, content, style);
+		this.texts.push(text);
+		this.sharpen(text);
+		return text;
+	}
+
+	private sharpen(text: Phaser.GameObjects.Text) {
+		text.setResolution(this.cameras.main.zoom);
+		text.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+	}
+
+	private sharpenText() {
+		for (const text of this.texts) this.sharpen(text);
 	}
 
 	// A small dark sign with the building's name, centred just above its roof
@@ -145,21 +162,24 @@ export class AsgardScene extends Phaser.Scene {
 		const t = WORLD.tileSize;
 		for (const building of BUILDINGS) {
 			const width = Math.max(...HOUSE_STYLES[building.style].tiles.map((row) => row.length)) * t;
-			this.add
-				.text(building.x + width / 2, building.y - 2, building.name, this.signStyle({ x: 10, y: 4 }))
+			this
+				.addText(building.x + width / 2, building.y - 2, building.name, this.signStyle({ x: 3, y: 1 }))
 				.setOrigin(0.5, 1)
-				.setScale(1 / 3)
 				.setDepth(25);
 		}
 	}
 
 	// Scale the camera so the whole map fits the window, with a little room around it, and centre it
+	// Whole-number zoom (every art pixel exactly N screen pixels) keeps the pixel art crisp and even; it's used unless
+	// rounding down would shrink the town by more than a fifth (small windows), where the exact fit is kept instead.
 	private fit() {
 		const camera = this.cameras.main;
-		const margin = 0.96;
-		camera.setZoom(Math.min(this.scale.width / WORLD.width, this.scale.height / WORLD.height) * margin);
+		const fit = Math.min(this.scale.width / WORLD.width, this.scale.height / WORLD.height) * 0.96;
+		const whole = Math.floor(fit);
+		camera.setZoom(whole >= 1 && whole / fit >= 0.8 ? whole : fit);
 		camera.centerOn(WORLD.width / 2, WORLD.height / 2);
 		this.drawGrid();
+		this.sharpenText();
 	}
 
 	// Ground, paths, houses and props as tile layers. Returns the layer the player collides with.
