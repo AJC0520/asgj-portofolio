@@ -8,10 +8,6 @@
 // simple placeholder view.
 import type { AstroComponentFactory } from 'astro/runtime/server/index.js';
 import { logoFor, logos } from './projects/logos';
-import Asgard from './projects/Asgard.astro';
-import KartTracker from './projects/KartTracker.astro';
-import Olsalget from './projects/Olsalget.astro';
-import ThisWebsite from './projects/ThisWebsite.astro';
 
 type Project = {
 	year: string;
@@ -22,66 +18,12 @@ type Project = {
 	site?: string; // live version
 	accent: string;
 	onAccent: string;
-	brand?: 'karttracker' | 'asgard'; // the name in the list uses the project's own logo style
-	vibe?: 'map' | 'race' | 'beer' | 'town'; // the row's hover background (see "Row vibes" in the styles)
 	slug?: string; // the address (#projects/<slug>); made from the name when not given
 	component?: AstroComponentFactory;
 };
 
 const projects = ([
-	{
-		year: '2026',
-		name: 'This website',
-		description: 'My portfolio: a name made of characters, a map of Tromsø and probably too many animations.',
-		tags: ['Astro', 'TypeScript', 'Canvas', 'SVG'],
-		href: 'https://github.com/AJC0520/asgj-portofolio',
-		accent: 'var(--color-camel)',
-		onAccent: 'var(--color-charcoal-brown)',
-		component: ThisWebsite,
-		vibe: 'map',
-	},
-	{
-		year: '2026',
-		name: 'KartTracker',
-		description:
-			'A Mario Kart tournament tracker for me and my friends: leaderboards, player stats, race history and charts.',
-		tags: ['Vue', 'TypeScript', 'Tailwind CSS', 'Pinia', 'Supabase', 'Vite'],
-		href: 'https://github.com/AJC0520/karting',
-		site: 'https://kartingmario.netlify.app/',
-		accent: 'var(--color-dark-walnut)',
-		onAccent: '#f4efe1',
-		component: KartTracker,
-		brand: 'karttracker',
-		vibe: 'race',
-	},
-	{
-		year: '2025',
-		name: 'Når stenger ølsalget?',
-		description:
-			'Can I still buy beer? A live countdown to closing time in Norway that knows the rules for weekends and every public holiday.',
-		tags: ['React', 'JavaScript', 'Vite', 'React Router'],
-		href: 'https://github.com/AJC0520/naar-stenger-olsalget',
-		site: 'https://xn--nrstengerlsalget-dob46a.no/',
-		accent: '#f2ae2e', // the site's own beer amber
-		onAccent: '#251c1c',
-		component: Olsalget,
-		vibe: 'beer',
-		slug: 'olsalget',
-	},
-	{
-		year: '2026',
-		name: 'Asgard',
-		description:
-			'A small 2D town where AI agents live and work: they have houses and roles, and walk around on their own daily schedules.',
-		tags: ['Phaser', 'React', 'TypeScript', 'Astro'],
-		href: 'https://github.com/AJC0520/asgj-portofolio',
-		site: '/asgard',
-		accent: '#2b4a33', // the game's forest green
-		onAccent: '#f3ecd8',
-		component: Asgard,
-		brand: 'asgard',
-		vibe: 'town',
-	},
+	// Add projects here
 ] as Project[]).map((project) => ({
 	...project,
 	slug: project.slug ?? project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
@@ -103,25 +45,10 @@ const projects = ([
 								type="button"
 								data-open={project.slug}
 								data-cursor="plain"
-								data-vibe={project.vibe}
 								style={`--accent: ${project.accent}; --on-accent: ${project.onAccent}`}
 							>
 								<span class="year">{project.year}</span>
-								{project.brand === 'karttracker' ? (
-									<span class="name brand-karttracker">
-										<span class="visually-hidden">{project.name}</span>
-										<span class="kart" aria-hidden="true">
-											KART
-										</span>
-										<span class="tracker" aria-hidden="true">
-											TRACKER
-										</span>
-									</span>
-								) : project.brand === 'asgard' ? (
-									<span class="name brand-asgard">{project.name}</span>
-								) : (
-									<span class="name">{project.name}</span>
-								)}
+								<span class="name">{project.name}</span>
 								<span class="description">{project.description}</span>
 								<span class="tags">
 									{project.tags.map((tag) => {
@@ -147,7 +74,7 @@ const projects = ([
 				}
 			</ol>
 
-			<p class="more">More to come. This page is a work in progress.</p>
+			<p class="more">Coming soon. This page is a work in progress.</p>
 		</div>
 
 		<!-- One project at a time -->
@@ -298,7 +225,7 @@ const projects = ([
 		grid-template-columns: subgrid;
 	}
 
-	/* Every row is a band in its project's colour, with its own texture (data-vibe) always showing */
+	/* Every row is a band in its project's colour */
 	.row {
 		position: relative;
 		isolation: isolate;
@@ -329,67 +256,6 @@ const projects = ([
 		transition: opacity 220ms ease;
 	}
 
-	/* ——— Row vibes: a texture on the band. On hover it comes alive (transform only: smooth) ——— */
-
-	.row[data-vibe]::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -2;
-		pointer-events: none;
-		transition: transform 900ms var(--ease-out-quart);
-	}
-
-	/* This website: the hero's street map of Tromsø, faint, in the row's text colour. Hover: it zooms in */
-	.row[data-vibe='map']::after {
-		background: var(--on-accent);
-		opacity: 0.2;
-		mask: url('/tromso-map.svg') center 46% / 100% auto no-repeat;
-	}
-
-	/* KartTracker: a chequered flag fading in from the right, and the logo's gold-and-red stripe below.
-	   Hover: the flag slides along like a moving track (the layer is one tile wider than the row for that) */
-	.row[data-vibe='race']::after {
-		right: -32px;
-		background:
-			linear-gradient(#f4a700, #f4a700) left bottom 3px / 100% 3px no-repeat,
-			linear-gradient(#cc1100, #cc1100) left bottom / 100% 3px no-repeat,
-			repeating-conic-gradient(rgba(244, 239, 225, 0.18) 0 25%, transparent 0 50%) right top / 16px 16px;
-		mask:
-			linear-gradient(#000, #000) left bottom / 100% 6px no-repeat,
-			linear-gradient(to left, #000, transparent 45%);
-	}
-
-	/* Når stenger ølsalget?: a head of foam along the top of the band, and bubbles fading in from the right.
-	   Hover: the bubbles rise (the layer is one tile taller than the row for that) */
-	.row[data-vibe='beer'] {
-		background:
-			radial-gradient(circle at 50% 0, #fffaf0 8px, transparent 9px) left 6px / 20px 10px repeat-x,
-			linear-gradient(#fffaf0, #fffaf0) top / 100% 7px no-repeat,
-			var(--accent);
-	}
-
-	.row[data-vibe='beer']::after {
-		bottom: -48px;
-		background:
-			radial-gradient(circle, rgba(255, 250, 240, 0.55) 2.5px, transparent 3px) 0 0 / 48px 48px,
-			radial-gradient(circle, rgba(255, 250, 240, 0.4) 1.5px, transparent 2px) 20px 26px / 48px 48px,
-			radial-gradient(circle, rgba(255, 250, 240, 0.45) 3.5px, transparent 4px) 36px 10px / 96px 48px;
-		mask: linear-gradient(to left, #000, transparent 55%);
-	}
-
-
-	/* Asgard: the game's grass in two greens, a dirt path with worn dashes along the bottom and a few flowers.
-	   Hover: the ground scrolls sideways like a walk through town (the layer is one tile wider than the row for that) */
-	.row[data-vibe='town']::after {
-		right: -32px;
-		background:
-			linear-gradient(#b98d57, #b98d57) left bottom / 100% 8px no-repeat,
-			repeating-linear-gradient(90deg, rgba(15, 26, 18, 0.28) 0 6px, transparent 6px 16px) left bottom 2px / 100% 3px no-repeat,
-			radial-gradient(circle, rgba(227, 179, 76, 0.7) 1.5px, transparent 2px) 6px 5px / 80px 32px,
-			repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0 25%, transparent 0 50%) 0 0 / 32px 32px;
-	}
-
 	.year,
 	.tags,
 	.meta {
@@ -404,53 +270,6 @@ const projects = ([
 		line-height: 1;
 		letter-spacing: -0.03em;
 		transition: transform 320ms var(--ease-out-quart);
-	}
-
-	/* KartTracker's own logo style (same as its project view, see projects/KartTracker.astro), a little smaller
-	   than the other names since the font is much wider. Outline and shadows scale with the size. */
-	.brand-karttracker {
-		display: flex;
-		font-family: var(--font-bowlby-one-sc);
-		font-weight: 400;
-		font-size: clamp(22px, 2.6vw, 38px);
-		letter-spacing: 0;
-		white-space: nowrap;
-	}
-
-	.brand-karttracker .kart {
-		color: #f4a700;
-		-webkit-text-stroke: 0.035em #a96800;
-		text-shadow:
-			0.045em 0.045em 0 #5b2d00,
-			0.07em 0.07em 0.14em rgba(0, 0, 0, 0.4);
-	}
-
-	.brand-karttracker .tracker {
-		color: #cc1100;
-		-webkit-text-stroke: 0.035em #7a0000;
-		text-shadow:
-			0.045em 0.045em 0 #3b0000,
-			0.07em 0.07em 0.14em rgba(0, 0, 0, 0.4);
-	}
-
-	/* Asgard's title, as on its own landing page: monospace, gold, with a hard block shadow */
-	.brand-asgard {
-		color: #e3b34c;
-		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-		font-weight: 800;
-		letter-spacing: -0.04em;
-		text-shadow:
-			0.04em 0.04em 0 #0f1a12,
-			0.07em 0.07em 0 rgba(0, 0, 0, 0.3);
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 
 	.description {
@@ -493,22 +312,6 @@ const projects = ([
 		.row:hover::before {
 			opacity: 1;
 		}
-
-		.row[data-vibe='map']:hover::after {
-			transform: scale(1.08);
-		}
-
-		.row[data-vibe='race']:hover::after {
-			transform: translateX(-32px);
-		}
-
-		.row[data-vibe='beer']:hover::after {
-			transform: translateY(-48px);
-		}
-
-			.row[data-vibe='town']:hover::after {
-				transform: translateX(-32px);
-			}
 
 		.row:hover .name {
 			transform: translateX(8px);
