@@ -3,6 +3,9 @@ import { defineConfig, fontProviders } from 'astro/config';
 
 // https://astro.build/config
 export default defineConfig({
+  // The live address: link previews and the canonical URL need it (see Layout.astro)
+  site: 'https://asgeirjacobsen.no',
+
   // Self-hosted and preloaded (see Layout.astro) instead of a render-blocking Google Fonts stylesheet
   fonts: [
       {
