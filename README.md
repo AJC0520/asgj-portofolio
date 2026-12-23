@@ -2,7 +2,7 @@
 
 Personal portfolio site for Asgeir Jacobsen, Informatics student at NTNU. Built with [Astro](https://astro.build), no UI framework, and almost no dependencies. The motion is written by hand in CSS, canvas and SVG.
 
-The site is a work in progress: projects are on the way, the CV isn't up yet, and it isn't made for phones yet (phone visitors get a small notice saying so).
+The site is a work in progress: projects are on the way, and it isn't made for phones yet (phone visitors get a small notice saying so).
 
 ## Highlights
 
@@ -10,6 +10,7 @@ The site is a work in progress: projects are on the way, the CV isn't up yet, an
 - **Name → heading morph.** As you scroll, the name's characters break loose, drift down and condense into the About heading. It's tied to the scroll position, so scrolling back up reverses it.
 - **Tromsø at night.** The hero background is a faint street map of Tromsø built from OpenStreetMap data. A small light drives a random route through the streets every few seconds.
 - **GitHub activity easter egg.** Hovering the GitHub icon reveals the real contribution calendar, fetched at build time, in a wave that comes out of the icon.
+- **CV in reverse gear.** The CV starts now and goes back in time, while a road map of Norway zooms into each city, shows something from it in ASCII art, and zooms out to drive on. The button opens the PDF version, `public/asgeir-jacobsen-cv.pdf`; replace that file to update it.
 - **Projects.** A list of coloured bands, empty for now. Clicking one slides its project page in from the right (see [Projects](#projects)).
 - **Small details.** A cursor blob that trails the pointer, a navigation underline that turns into an arrow toward the hovered item, and a Contact link that copies the email address. `prefers-reduced-motion` is respected everywhere, and animations pause when they are off screen.
 
@@ -28,8 +29,8 @@ Palette from [Coolors](https://coolors.co/palette/04151f-183a37-efd6ac-c44900-43
 | Ink Black | `#04151f` | `--color-ink-black` | Hero (`--color-hero`) |
 | Burnt Orange | `#c44900` | `--color-burnt-orange` | About (`--color-about`) |
 | Dark Slate Grey | `#183a37` | `--color-dark-slate-grey` | Projects (`--color-projects`) |
-| Wheat | `#efd6ac` | `--color-wheat` | Not used yet |
-| Midnight Violet | `#432534` | `--color-midnight-violet` | Not used yet |
+| Wheat | `#efd6ac` | `--color-wheat` | Map and details on the CV |
+| Midnight Violet | `#432534` | `--color-midnight-violet` | CV (`--color-cv`) |
 
 ### Project colours
 
@@ -98,6 +99,10 @@ node scripts/build-routes.mjs   # chains streets into drives   → public/tromso
 
 To show a different area, change `BBOX` in `scripts/build-map.mjs`, then run both scripts again, in that order. The public servers that supply the map data are often busy, so the script tries several mirrors. If all of them fail, wait a minute and try again.
 
+## CV
+
+The text is in `src/pages/cv.astro`. Each stop is a city with its jobs, studies and volunteering, newest first. The outline of Norway, the cities and the roads between them are generated once by `node scripts/build-norway.mjs`; to add a city, add it and its drives there and run the script again. The ASCII art is drawn as simple pictures in `scripts/build-cv-art.mjs`, which turns them into characters; a group of entries picks its scene with `art`.
+
 ## Project structure
 
 ```text
@@ -107,13 +112,16 @@ public/
 scripts/
   build-map.mjs           OpenStreetMap → SVG
   build-routes.mjs        SVG → drivable routes
+  build-norway.mjs        Natural Earth → outline for the CV map
+  build-cv-art.mjs        Drawings → ASCII art for the CV
 src/
   layouts/Layout.astro    <head>, metadata, palette, global styles; header, cursor blob and phone notice
   pages/index.astro       The page: hero, About and Projects
+  pages/cv.astro          The CV
   assets/                 Images, optimised at build time (portrait)
   scripts/sweep.ts        The colour sweep between pages
   components/
-    Header.astro          Navigation, profile links, Contact (copies the email), the CV note
+    Header.astro          Navigation, profile links, Contact (copies the email), CV
     Hero.astro            Intro, scroll hint, map background
     Name.astro            Canvas name built from characters
     NameMorph.astro       Scroll transition from the name to the About heading
@@ -126,6 +134,7 @@ src/
     CursorBlob.astro      Cursor follower
     PhoneNotice.astro     "Not made for phones yet" note on small screens
     Projects.astro        Project list and the sliding project pane
+    cv/                   The CV's road map and ASCII art
     projects/             Tool logos for the project tags; project page components go here
     archive/              Earlier experiments, kept for reference (not used)
 ```
@@ -136,7 +145,7 @@ The site is fully static: deploy `dist/` to any static host (Vercel, Netlify, Gi
 
 - **Environment:** add `GITHUB_TOKEN` as an environment variable or secret on the host. Without it, the deployed site shows the mock activity grid.
 - **Keep the activity grid current:** GitHub data is fetched at build time, so schedule a daily rebuild, for example with a deploy hook called from a scheduled GitHub Action.
-- **Link previews:** set `site` in `astro.config.mjs` to the live domain. The canonical URL and Open Graph image tags are only added once it's set.
+- **Link previews:** the canonical URL and Open Graph tags use `site` in `astro.config.mjs`, so change it if the domain changes. The preview image is `public/og.png` (1200 × 630).
 
 ## License
 
@@ -145,5 +154,6 @@ The source code is licensed under the [MIT License](LICENSE): feel free to learn
 ## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL.
+- Outline of Norway: [Natural Earth](https://www.naturalearthdata.com) (public domain).
 - Typeface: [Inter Tight](https://fonts.google.com/specimen/Inter+Tight), under the SIL Open Font License.
 - Tool logos: [Simple Icons](https://simpleicons.org) (CC0).

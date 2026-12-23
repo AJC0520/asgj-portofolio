@@ -12,9 +12,8 @@ const links: { id: string; label: string; href: string; copy?: string }[] = [
 	{ id: 'contact', label: 'Contact', href: `mailto:${EMAIL}`, copy: EMAIL },
 ];
 
-// A profile without an href (yet) is a button that shows `wip` in a note under it instead
-const LINKEDIN = 'https://www.linkedin.com/in/asgeirjacobsen/';
-const profiles: { label: string; href?: string; path: string; wip?: { title: string; before: string; link: string; after: string } }[] = [
+// `page`: a page on this site, so it opens in the same tab and the navigation indicator includes it
+const profiles: { label: string; href: string; path: string; page?: string }[] = [
 	{
 		label: 'GitHub',
 		href: 'https://github.com/ajc0520/',
@@ -22,13 +21,13 @@ const profiles: { label: string; href?: string; path: string; wip?: { title: str
 	},
 	{
 		label: 'LinkedIn',
-		href: LINKEDIN,
+		href: 'https://www.linkedin.com/in/asgeirjacobsen/',
 		path: 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 4.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z',
 	},
 	{
 		label: 'CV',
-		href: undefined,
-		wip: { title: 'CV: work in progress', before: 'Check out my ', link: 'LinkedIn', after: ' for now' },
+		href: '/cv/',
+		page: 'cv',
 		// Page with a folded corner and two text lines cut out
 		path: 'M4 1h11l6 6v16H4zM14.5 2.5V7.5h5zM7.5 12h9v1.75h-9zM7.5 16h9v1.75h-9z',
 	},
@@ -66,39 +65,26 @@ const isHome = current === '/';
 			{
 				profiles.map((profile) => (
 					<li>
-						{profile.href ? (
-							<a
-								href={profile.href}
-								aria-label={profile.label}
-								target="_blank"
-								rel="noopener noreferrer"
-								title={profile.label}
-								data-profile={profile.label.toLowerCase()}
-							>
-								<svg viewBox="0 0 24 24" aria-hidden="true">
-									<path d={profile.path} fill-rule="evenodd" />
-								</svg>
-							</a>
-						) : (
-							<button
-								type="button"
-								aria-label={`${profile.label} (work in progress)`}
-								title={profile.label}
-								data-profile={profile.label.toLowerCase()}
-								data-wip={JSON.stringify({ ...profile.wip, href: LINKEDIN })}
-							>
-								<svg viewBox="0 0 24 24" aria-hidden="true">
-									<path d={profile.path} fill-rule="evenodd" />
-								</svg>
-							</button>
-						)}
+						<a
+							href={profile.href}
+							aria-label={profile.label}
+							target={profile.page ? undefined : '_blank'}
+							rel={profile.page ? undefined : 'noopener noreferrer'}
+							title={profile.label}
+							data-profile={profile.label.toLowerCase()}
+							data-nav={profile.page}
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path d={profile.path} fill-rule="evenodd" />
+							</svg>
+						</a>
 					</li>
 				))
 			}
 		</ul>
 	</div>
 
-	<!-- A small note that drops in under an item after a click: "Email copied", "CV: work in progress"
+	<!-- A small note that drops in under an item after a click: "Email copied"
 	     (filled in and placed by the script) -->
 	<p class="toast" data-toast role="status" aria-live="polite">
 		<span class="toast-inner" data-toast-inner hidden>
@@ -235,18 +221,13 @@ const isHome = current === '/';
 		list-style: none;
 	}
 
-	.profiles a,
-	.profiles button {
+	.profiles a {
 		display: block;
 		transition: color 150ms ease;
 	}
 
-	.profiles button {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		cursor: pointer;
+	.profiles a[aria-current] {
+		color: var(--yellow);
 	}
 
 	.profiles svg {
@@ -257,14 +238,12 @@ const isHome = current === '/';
 	}
 
 	@media (hover: hover) {
-		.profiles a[href]:hover,
-		.profiles button:hover {
+		.profiles a:hover {
 			color: var(--yellow);
 		}
 	}
 
 	.profiles a:focus-visible,
-	.profiles button:focus-visible,
 	nav a:focus-visible {
 		outline: 2px solid var(--yellow);
 		outline-offset: 4px;
@@ -295,7 +274,6 @@ const isHome = current === '/';
 		white-space: nowrap;
 		box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
 		transform-origin: top center;
-		pointer-events: auto; /* it can hold a link */
 	}
 
 	.toast-inner[hidden] {
@@ -366,20 +344,6 @@ const isHome = current === '/';
 
 	.toast-text span {
 		opacity: 0.8;
-	}
-
-	/* The link is made by the script, so it has no scope attribute: :global */
-	.toast-text :global(a) {
-		color: inherit;
-		font-weight: 700;
-		text-decoration: underline;
-		text-underline-offset: 2px;
-	}
-
-	.toast-text :global(a:focus-visible) {
-		outline: 2px solid #04151f;
-		outline-offset: 2px;
-		border-radius: 2px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -612,16 +576,13 @@ const isHome = current === '/';
 	updateCurrent();
 
 	// ——— Notes under items ———
-	// Contact copies the email and says so; the CV (not ready yet) says it's a work in progress.
-	// The note stays while the pointer is on it, so its link can be clicked.
+	// Contact copies the email and says so.
 	const ICONS = {
 		tick: 'M3 8.5l3.2 3L13 4.5',
-		clock: 'M8 3.8V8.2l2.8 1.8', // clock hands: "in progress"
 	};
 	const toast = header.querySelector<HTMLElement>('[data-toast]')!;
 	const toastInner = toast.querySelector<HTMLElement>('[data-toast-inner]')!;
 	let hideTimer = 0;
-	let showFor = 0;
 
 	function hideSoon(ms: number) {
 		clearTimeout(hideTimer);
@@ -646,12 +607,8 @@ const isHome = current === '/';
 		const width = toastInner.offsetWidth;
 		const left = Math.max(16, Math.min(at.center - width / 2, header.clientWidth - width - 16));
 		toast.style.transform = `translate(${left}px, ${Math.max(lineY, below) + 12}px)`;
-		showFor = ms;
 		hideSoon(ms);
 	}
-
-	toastInner.addEventListener('pointerenter', () => clearTimeout(hideTimer));
-	toastInner.addEventListener('pointerleave', () => hideSoon(Math.min(showFor, 1500)));
 
 	for (const link of header.querySelectorAll<HTMLAnchorElement>('[data-copy]')) {
 		link.addEventListener('click', async (e) => {
@@ -665,14 +622,6 @@ const isHome = current === '/';
 			} catch {
 				location.href = link.href;
 			}
-		});
-	}
-
-	for (const button of header.querySelectorAll<HTMLButtonElement>('[data-wip]')) {
-		const wip = JSON.parse(button.dataset.wip!);
-		button.addEventListener('click', () => {
-			const link = Object.assign(document.createElement('a'), { href: wip.href, target: '_blank', rel: 'noopener noreferrer', textContent: wip.link });
-			showToast(button, { icon: 'clock', title: wip.title, body: [wip.before, link, wip.after] }, 4000);
 		});
 	}
 

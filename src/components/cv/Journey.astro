@@ -1,0 +1,405 @@
+---
+// What's next to the text on the CV: a road map of Norway that zooms into a city as its section ([data-stop])
+// arrives, gives way to ASCII art from that city, and zooms out again to travel to the next one.
+//
+// How it stays smooth: the scroll position is smoothed once (a critically damped spring, so wheel notches turn into
+// one even movement), and every part of the picture is worked out from that single value. The land and the art are
+// drawn once, into bitmaps; a frame only moves, scales and fades those, and never measures the page.
+interface Props {
+	stops: { id: string; city: string }[]; // in the order they're visited
+}
+
+const { stops } = Astro.props;
+---
+
+<div class="journey" data-journey={JSON.stringify(stops)} aria-hidden="true">
+	<canvas data-map></canvas>
+	<canvas data-scene></canvas>
+</div>
+
+<style>
+	.journey {
+		position: relative;
+		width: 100%;
+		height: 100%;
+	}
+
+	canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		will-change: opacity;
+	}
+</style>
+
+<script>
+	import { ART, COLORS, COLS, ROWS } from './art';
+	import { CITIES, DRIVES, HEIGHT, OUTLINE, WIDTH } from './norway';
+
+	const SMOOTH = 0.32; // seconds the picture takes to settle after the scroll: higher = calmer
+	const ZOOM = 9; // how far into a city the map goes
+	// The land is drawn in these sizes beforehand. Shrinking one big bitmap every frame is slow enough to stutter,
+	// so a frame uses the closest size. The map is fading out by the time it's past the largest.
+	const LAND_SIZES = [1, 1.6, 2.5, 4];
+
+	const GOLD = '#e9c85b';
+	const CREAM = '#f4efe1';
+
+	const journey = document.querySelector<HTMLElement>('[data-journey]')!;
+	const mapCanvas = journey.querySelector<HTMLCanvasElement>('[data-map]')!;
+	const artCanvas = journey.querySelector<HTMLCanvasElement>('[data-scene]')!;
+	const map = mapCanvas.getContext('2d')!;
+	const art = artCanvas.getContext('2d')!;
+	const style = getComputedStyle(document.documentElement);
+	const color = (name: string) => style.getPropertyValue(name).trim();
+	const WHEAT = color('--color-wheat');
+	const VIOLET = color('--color-midnight-violet');
+	const ORANGE = color('--color-burnt-orange');
+	const font = color('--font-inter-tight');
+	const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const small = matchMedia('(max-width: 900px)');
+
+	const cities = (JSON.parse(journey.dataset.journey!) as { id: string; city: string }[]).map(({ id, city }) => {
+		const [x, y] = CITIES[id];
+		return { id, city, x, y };
+	});
+	const outline = new Path2D(OUTLINE);
+
+	// Each drive as evenly spaced points, so a frame doesn't have to walk an SVG path
+	const STEPS = 240;
+	const drives = cities.slice(1).map((city, i) => {
+		const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+		path.setAttribute('d', DRIVES[`${cities[i].id}-${city.id}`]);
+		const length = path.getTotalLength();
+		return Array.from({ length: STEPS + 1 }, (_, n) => {
+			const { x, y } = path.getPointAtLength((n / STEPS) * length);
+			return { x, y };
+		});
+	});
+
+	const clamp = (v: number) => Math.max(0, Math.min(1, v));
+	/** 0 → 1 with no sudden start or stop, in speed or in acceleration */
+	const ease = (v: number) => {
+		const t = clamp(v);
+		return t * t * t * (t * (t * 6 - 15) + 10);
+	};
+
+	// ——— Layout: measured when the size changes, never while scrolling ———
+	let width = 0;
+	let height = 0;
+	let dpr = 1;
+	let fit = 1; // map units → pixels, zoomed out
+	let stops: { top: number; bottom: number }[] = []; // positions in the document
+	let groups: { art: string; stop: number; top: number }[] = [];
+	let line = (share: number) => share * innerHeight; // a height on the part of the screen where the text is
+
+	function canvasOf(w: number, h: number) {
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, Math.round(w));
+		canvas.height = Math.max(1, Math.round(h));
+		return [canvas, canvas.getContext('2d')!] as const;
+	}
+
+	const PAD = 34; // room for the water around the land (map units)
+	let lands: { canvas: HTMLCanvasElement; scale: number }[] = [];
+	const scenes = new Map<string, HTMLCanvasElement>();
+
+	function layout() {
+		const elements = [...document.querySelectorAll<HTMLElement>('[data-stop]')];
+		stops = elements.map((stop) => {
+			const box = stop.getBoundingClientRect();
+			return { top: box.top + scrollY, bottom: box.bottom + scrollY };
+		});
+		groups = [...document.querySelectorAll<HTMLElement>('[data-art]')].map((group) => ({
+			art: group.dataset.art!,
+			stop: elements.indexOf(group.closest<HTMLElement>('[data-stop]')!),
+			top: group.getBoundingClientRect().top + scrollY,
+		}));
+		// On small screens the picture is pinned at the top and the text only has the part below it
+		const from = small.matches ? journey.getBoundingClientRect().height + 96 : 0;
+		const screen = innerHeight;
+		line = (share) => from + (screen - from) * share;
+
+		const w = journey.clientWidth;
+		const h = journey.clientHeight;
+		const density = Math.min(devicePixelRatio || 1, 2);
+		if (w === width && h === height && density === dpr) return;
+		[width, height, dpr] = [w, h, density];
+		for (const canvas of [mapCanvas, artCanvas]) {
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+		}
+		// Labels need room to the west, and the edges fade out
+		fit = Math.min(width / (WIDTH + 200), height / (HEIGHT + 100));
+		lands = LAND_SIZES.map((size) => drawLand(Math.min(fit * dpr * size, 4000 / (HEIGHT + PAD * 2))));
+		scenes.clear();
+	}
+
+	function drawLand(scale: number) {
+		const [canvas, ctx] = canvasOf((WIDTH + PAD * 2) * scale, (HEIGHT + PAD * 2) * scale);
+		ctx.scale(scale, scale);
+		ctx.translate(PAD, PAD);
+		ctx.lineJoin = 'round';
+		// Shallow water: wider and wider outlines behind the land
+		ctx.strokeStyle = 'rgba(244, 239, 225, 0.045)';
+		for (const w of [64, 38, 16]) {
+			ctx.lineWidth = w;
+			ctx.stroke(outline);
+		}
+		ctx.fillStyle = WHEAT;
+		ctx.fill(outline);
+		ctx.strokeStyle = '#c9ab86';
+		ctx.lineWidth = 7;
+		ctx.lineCap = 'round';
+		for (const drive of drives) {
+			ctx.beginPath();
+			for (const p of drive) ctx.lineTo(p.x, p.y);
+			ctx.stroke();
+		}
+		return { canvas, scale };
+	}
+
+	/** A scene as a bitmap the size of the canvas, drawn the first time it's needed */
+	function sceneBitmap(name: string) {
+		const ready = scenes.get(name);
+		if (ready) return ready;
+		const cell = Math.min(width / COLS, height / ROWS / 2); // characters are twice as tall as they're wide
+		const [canvas, ctx] = canvasOf(width * dpr, height * dpr);
+		ctx.scale(dpr, dpr);
+		const mono = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+		ctx.font = `700 100px ${mono}`;
+		ctx.font = `700 ${(cell / ctx.measureText('M').width) * 100}px ${mono}`;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		const left = (width - COLS * cell) / 2;
+		const top = (height - ROWS * cell * 2) / 2;
+		const { chars, colors } = ART[name];
+		chars.forEach((row, y) => {
+			for (let x = 0; x < row.length; x++) {
+				if (row[x] === ' ') continue;
+				ctx.fillStyle = COLORS[Number(colors[y][x])];
+				ctx.fillText(row[x], left + (x + 0.5) * cell, top + (y + 0.5) * cell * 2);
+			}
+		});
+		scenes.set(name, canvas);
+		return canvas;
+	}
+
+	// ——— The picture at a scroll position ———
+
+	function draw(scroll: number) {
+		// Zoomed in from when a city's heading has come up until its text is on the way out
+		let zoom = 0;
+		stops.forEach((stop, i) => {
+			const arrived = ease((line(1) - (stop.top - scroll)) / (line(1) - line(0.3)));
+			const leaving = i === stops.length - 1 ? 0 : ease((line(0.75) - (stop.bottom - scroll)) / (line(0.75) - line(0.05)));
+			zoom = Math.max(zoom, arrived * (1 - leaving));
+		});
+		// Travelling in between: starts while still zooming out, and ends while zooming in
+		let at = 0; // 0 = first city, 1 = second, 1.5 = halfway to the third
+		for (let i = 1; i < stops.length; i++) {
+			const start = stops[i - 1].bottom - line(0.4);
+			const end = stops[i].top - line(0.75);
+			at += ease((scroll - start) / Math.max(1, end - start));
+		}
+		drawMap(at, zoom);
+		drawArt(scroll, zoom);
+	}
+
+	let mapShown = true;
+
+	function drawMap(at: number, zoom: number) {
+		const opacity = 1 - ease((zoom - 0.4) / 0.42); // gives way to the art once it's close
+		mapCanvas.style.opacity = opacity.toFixed(3);
+		if (!opacity && !mapShown) return;
+		mapShown = opacity > 0;
+
+		// The camera: zooming keeps going straight at the city, wherever it is on the map
+		const leg = Math.min(drives.length - 1, Math.floor(at));
+		const step = (at - leg) * STEPS;
+		const n = Math.min(STEPS - 1, Math.floor(step));
+		const [a, b] = [drives[leg][n], drives[leg][n + 1]];
+		const here = { x: a.x + (b.x - a.x) * (step - n), y: a.y + (b.y - a.y) * (step - n) };
+		const middle = { x: WIDTH / 2 - 50, y: HEIGHT / 2 };
+		const zoomed = ZOOM ** zoom;
+		const pull = (1 - 1 / zoomed) / (1 - 1 / ZOOM);
+		const scale = fit * zoomed;
+		const left = width / 2 - (middle.x + (here.x - middle.x) * pull) * scale;
+		const top = height / 2 - (middle.y + (here.y - middle.y) * pull) * scale;
+		const X = (x: number) => left + x * scale;
+		const Y = (y: number) => top + y * scale;
+
+		map.setTransform(dpr, 0, 0, dpr, 0, 0);
+		map.clearRect(0, 0, width, height);
+		// Only the part of the land that's in view, from the closest size that's at least this sharp
+		const land = lands.find((size) => size.scale >= scale * dpr * 0.99) ?? lands[lands.length - 1];
+		const ratio = land.scale / scale; // pixels in the bitmap per pixel on screen
+		const x0 = Math.max(0, -X(-PAD) * ratio);
+		const y0 = Math.max(0, -Y(-PAD) * ratio);
+		const x1 = Math.min(land.canvas.width, (width - X(-PAD)) * ratio);
+		const y1 = Math.min(land.canvas.height, (height - Y(-PAD)) * ratio);
+		if (x1 > x0 && y1 > y0) {
+			map.imageSmoothingQuality = 'low';
+			map.drawImage(land.canvas, x0, y0, x1 - x0, y1 - y0, X(-PAD) + x0 / ratio, Y(-PAD) + y0 / ratio, (x1 - x0) / ratio, (y1 - y0) / ratio);
+		}
+
+		// The road so far
+		map.strokeStyle = ORANGE;
+		map.lineWidth = 7 * scale;
+		map.lineCap = 'round';
+		map.lineJoin = 'round';
+		if (at > 0) {
+			map.beginPath();
+			for (let i = 0; i <= leg; i++) {
+				const last = i < leg ? STEPS : n;
+				for (let p = 0; p <= last; p += 2) map.lineTo(X(drives[i][p].x), Y(drives[i][p].y));
+			}
+			map.lineTo(X(here.x), Y(here.y));
+			map.stroke();
+		}
+
+		// Dots and labels keep a readable size of their own instead of growing with the map
+		const unit = fit * Math.sqrt(zoomed);
+		const labels = clamp(1 - zoom * 4);
+		const near = cities.map((_, i) => clamp(1 - Math.abs(at - i) * 2)); // 1 = we're there
+		cities.forEach((city, i) => {
+			map.beginPath();
+			map.arc(X(city.x), Y(city.y), 9 * unit, 0, Math.PI * 2);
+			map.fillStyle = near[i] > 0.5 ? GOLD : CREAM;
+			map.fill();
+			map.lineWidth = 5 * unit;
+			map.strokeStyle = VIOLET;
+			map.stroke();
+		});
+		if (labels > 0) {
+			map.globalAlpha = labels;
+			map.textBaseline = 'middle';
+			map.font = `600 ${(small.matches ? 46 : 30) * fit}px ${font}`;
+			cities.forEach((city, i) => {
+				const east = city.id === 'oslo'; // the others have the sea to the west
+				map.textAlign = east ? 'left' : 'right';
+				map.fillStyle = near[i] > 0.5 ? GOLD : CREAM;
+				map.fillText(city.city, X(city.x + (east ? 78 : city.id === 'trondheim' ? -112 : -62)), Y(city.y));
+			});
+			map.globalAlpha = 1;
+		}
+
+		// Zoomed in, the map fades out at the edges instead of ending in a straight line
+		if (zoom > 0) {
+			map.globalCompositeOperation = 'destination-in';
+			for (const [x, y, edge] of [[width, 0, 0.14], [0, height, 0.1]]) {
+				const fade = map.createLinearGradient(0, 0, x, y);
+				const outer = `rgba(0, 0, 0, ${1 - clamp(zoom * 8)})`;
+				fade.addColorStop(0, outer);
+				fade.addColorStop(edge, '#000');
+				fade.addColorStop(1 - edge, '#000');
+				fade.addColorStop(1, outer);
+				map.fillStyle = fade;
+				map.fillRect(0, 0, width, height);
+			}
+			map.globalCompositeOperation = 'source-over';
+		}
+	}
+
+	let artDrawn = '';
+
+	function drawArt(scroll: number, zoom: number) {
+		// Which scene: the first one of the city we're nearest, or a later one once you've read down to it
+		let current = 0;
+		let turn = 1; // 0 in the middle of a change between two scenes of the same city
+		groups.forEach((group, i) => {
+			const first = i === 0 || groups[i - 1].stop !== group.stop;
+			if (first) {
+				if (stops[group.stop].top - scroll < line(1)) current = i;
+				return;
+			}
+			const p = clamp((line(0.8) - (group.top - scroll)) / (line(0.8) - line(0.45)));
+			if (p > 0 && p < 1) turn = Math.abs(p * 2 - 1);
+			if (p >= 0.5) current = i;
+		});
+		const shown = ease((zoom - 0.5) / 0.5) * ease(turn);
+
+		const name = groups[current].art;
+		const key = `${name} ${shown.toFixed(4)} ${zoom.toFixed(4)} ${width} ${height}`;
+		if (key === artDrawn) return;
+		artDrawn = key;
+		art.setTransform(dpr, 0, 0, dpr, 0, 0);
+		art.clearRect(0, 0, width, height);
+		if (shown <= 0) return;
+
+		// It comes closer together with the map, and opens up from the middle
+		const scale = ZOOM ** ((zoom - 1) * 0.3) * (0.94 + 0.06 * ease(turn));
+		art.globalAlpha = clamp(shown * 2);
+		art.drawImage(sceneBitmap(name), (width * (1 - scale)) / 2, (height * (1 - scale)) / 2, width * scale, height * scale);
+		art.globalAlpha = 1;
+		if (shown < 1) {
+			const reach = Math.hypot(width, height) * 0.5;
+			const inner = reach * (shown * 1.5 - 0.5);
+			const open = art.createRadialGradient(width / 2, height / 2, Math.max(0, inner), width / 2, height / 2, inner + reach * 0.5 + 1);
+			open.addColorStop(0, '#000');
+			open.addColorStop(1, 'transparent');
+			art.globalCompositeOperation = 'destination-in';
+			art.fillStyle = open;
+			art.fillRect(0, 0, width, height);
+			art.globalCompositeOperation = 'source-over';
+		}
+	}
+
+	// ——— Following the scroll ———
+	let position = scrollY; // the smoothed scroll position
+	let speed = 0;
+	let running = false;
+	let last = 0;
+
+	function frame(time: number) {
+		// The first frame's timestamp can be from just before wake(): never step backwards
+		const dt = Math.max(0, Math.min(0.05, (time - last) / 1000));
+		last = time;
+		const target = Math.max(0, scrollY);
+		// After a long jump (End, a link) only the last stretch is played, not every city on the way
+		const longest = innerHeight * 1.5;
+		if (Math.abs(target - position) > longest) position = target - Math.sign(target - position) * longest;
+		// Critically damped spring, solved exactly: the same at any frame rate, and it never overshoots
+		const omega = 2 / (SMOOTH / 2);
+		const decay = Math.exp(-omega * dt);
+		const offset = position - target;
+		const push = (speed + omega * offset) * dt;
+		position = target + (offset + push) * decay;
+		speed = (speed - omega * push) * decay;
+
+		const settled = instant || (Math.abs(target - position) < 0.1 && Math.abs(speed) < 2);
+		if (settled) {
+			position = target;
+			speed = 0;
+		}
+		draw(position);
+		if (settled) running = false;
+		else requestAnimationFrame(frame);
+	}
+
+	function wake() {
+		if (running) return;
+		running = true;
+		last = performance.now();
+		requestAnimationFrame(frame);
+	}
+
+	function refresh() {
+		layout();
+		draw(position);
+	}
+
+	addEventListener('scroll', wake, { passive: true });
+	const resized = new ResizeObserver(refresh);
+	resized.observe(journey);
+	resized.observe(document.querySelector('.text') ?? document.body);
+	document.fonts.ready.then(refresh);
+	// Draw the scenes ahead of time, one by one, so none of them has to be drawn mid-scroll
+	const prepare = (left: string[]) => {
+		if (!left.length) return;
+		if (width && height) sceneBitmap(left[0]);
+		setTimeout(prepare, 30, left.slice(1));
+	};
+	document.fonts.ready.then(() => prepare(groups.map((group) => group.art)));
+</script>

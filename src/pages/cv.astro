@@ -1,0 +1,538 @@
+---
+// The CV, in reverse gear: newest first, driving back through the cities I've lived in.
+// The text is all here; the map and the ASCII art next to it (cv/Journey.astro) follow the scroll.
+// Printing the page gives a plain black-on-white CV (see "Print" in the styles).
+import Journey from '../components/cv/Journey.astro';
+import Layout from '../layouts/Layout.astro';
+
+type Entry = { when: string; title: string; place: string; text?: string };
+type Stop = {
+	id: string; // a city in cv/norway.ts
+	city: string;
+	years: string;
+	stat?: { value: string; label: string };
+	groups: { label: string; art?: string; entries: Entry[] }[]; // `art`: a scene in cv/art.ts, shown from this group on
+};
+
+const skills = [
+	{ label: 'Programming', items: ['JavaScript', 'TypeScript', 'Java', 'Python'] },
+	{ label: 'Frameworks & tools', items: ['React', 'Vue', 'Supabase', 'Git'] },
+	{ label: 'Languages', items: ['Norwegian (native)', 'English (C2)', 'German (B2)'] },
+];
+
+const stops: Stop[] = [
+	{
+		id: 'trondheim',
+		city: 'Trondheim',
+		years: '2024 – now',
+		groups: [
+			{
+				label: 'Education',
+				art: 'ntnu',
+				entries: [
+					{ when: 'Aug 2024 – now', title: "Bachelor's in Informatics", place: 'NTNU', text: 'Finishing in 2027.' },
+				],
+			},
+			{
+				label: 'Volunteering at Online, the informatics student association',
+				entries: [
+					{
+						when: 'Jan 2026 – now',
+						title: 'Head of culture',
+						place: 'Excursion committee',
+						text: 'Planning the social and cultural programme of the main excursion, for 40 third-year informatics students.',
+					},
+					{
+						when: 'May 2025 – now',
+						title: 'Head of finance',
+						place: 'dotDAGENE',
+						text: "Budget, accounts and financial planning for the association's company days.",
+					},
+					{
+						when: 'Aug 2024 – now',
+						title: 'Head of purchasing',
+						place: 'Trivselskomiteen',
+						text: 'Buying for social events and everything else that keeps people happy, and running the kiosk.',
+					},
+				],
+			},
+		],
+	},
+	{
+		id: 'oslo',
+		city: 'Oslo',
+		years: '2023 – 2024',
+		stat: { value: '110 km', label: 'driven a day' },
+		groups: [
+			{
+				label: 'Work',
+				art: 'bypost',
+				entries: [
+					{
+						when: 'Aug 2023 – Jul 2024',
+						title: 'Driver and production worker',
+						place: 'Bypost Oslo',
+						text: "Drove blood samples for Unilabs, and letters and parcels for several of the country's largest public and private hospitals.",
+					},
+				],
+			},
+		],
+	},
+	{
+		id: 'bodo',
+		city: 'Bodø',
+		years: '2022 – 2023',
+		stat: { value: '100 km', label: 'driven a day' },
+		groups: [
+			{
+				label: 'Military service',
+				art: 'minibus',
+				entries: [
+					{
+						when: 'Jul 2022 – Jul 2023',
+						title: 'Transport soldier and shift leader',
+						place: 'Norwegian Armed Forces',
+						text: 'VIP and minibus driver for the Norwegian Joint Headquarters, driving everything from generals to dinner. Led a shift of six drivers, organising the assignments and getting them done.',
+					},
+				],
+			},
+		],
+	},
+	{
+		id: 'tromso',
+		city: 'Tromsø',
+		years: '2019 – 2022, 2025 – now',
+		groups: [
+			{
+				label: 'Work',
+				art: 'glasses',
+				entries: [
+					{
+						when: 'Jul 2025 – now',
+						title: 'Workshop and shop assistant',
+						place: 'Optik Spesialbutikken i Nord',
+						text: 'Seasonal work in the holidays: making and repairing glasses in the workshop, and helping customers in the shop.',
+					},
+					{
+						when: '2019 – 2022',
+						title: 'Shop assistant',
+						place: 'Tromsøya Briller',
+						text: 'Sales, stocking and ordering, and simple repairs and maintenance of glasses.',
+					},
+				],
+			},
+			{
+				label: 'Education',
+				art: 'kongsbakken',
+				entries: [
+					{
+						when: 'Aug 2019 – Jun 2022',
+						title: 'Upper secondary school, science',
+						place: 'Kongsbakken videregående skole',
+						text: 'Information technology 1 and 2, mathematics R1 and R2, physics 1 and chemistry 1.',
+					},
+				],
+			},
+		],
+	},
+];
+---
+
+<Layout
+	title="CV · Asgeir Jacobsen"
+	description="The CV of Asgeir Jacobsen, Informatics student at NTNU: education, work, volunteering and skills."
+>
+	<main class="cv" data-header-color="var(--color-cv)">
+		<div class="stage">
+			<Journey stops={stops.map(({ id, city }) => ({ id, city }))} />
+		</div>
+
+		<div class="text">
+			<section class="intro">
+				<p class="print-name">Asgeir Jacobsen</p>
+				<h1>CV</h1>
+				<dl class="skills">
+					{
+						skills.map((skill) => (
+							<div>
+								<dt>{skill.label}</dt>
+								<dd>{skill.items.join(', ')}</dd>
+							</div>
+						))
+					}
+				</dl>
+				<p class="actions">
+					<a href="mailto:asgeirjacobsen@gmail.com">asgeirjacobsen@gmail.com</a>
+					<a class="pdf" href="/asgeir-jacobsen-cv.pdf" target="_blank">CV as PDF (Norwegian)</a>
+				</p>
+			</section>
+
+			{
+				stops.map((stop) => (
+					<section class="stop" data-stop={stop.id}>
+						<div class="sign">
+							<h2>{stop.city}</h2>
+							<p class="years">{stop.years}</p>
+							{stop.stat && (
+								<p class="stat">
+									<b>{stop.stat.value}</b> {stop.stat.label}
+								</p>
+							)}
+						</div>
+						{stop.groups.map((group) => (
+							<div class="group" data-art={group.art}>
+								<h3>{group.label}</h3>
+								<ul>
+									{group.entries.map((entry) => (
+										<li>
+											<p class="when">{entry.when}</p>
+											<div>
+												<h4>
+													{entry.title}
+													<span>{entry.place}</span>
+												</h4>
+												{entry.text && <p>{entry.text}</p>}
+											</div>
+										</li>
+									))}
+								</ul>
+							</div>
+						))}
+					</section>
+				))
+			}
+		</div>
+	</main>
+</Layout>
+
+<style>
+	.cv {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 46vw);
+		gap: clamp(24px, 4vw, 64px);
+		padding: 0 16px;
+		background: var(--color-cv);
+		color: #f4efe1;
+		font-family: var(--font-inter-tight);
+		font-weight: 600;
+		font-size: 18px;
+		line-height: 1.5;
+	}
+
+	p,
+	h3,
+	h4,
+	ul,
+	dl,
+	dd {
+		margin: 0;
+		padding: 0;
+	}
+
+	.stage {
+		grid-column: 2;
+		grid-row: 1;
+		position: sticky;
+		top: 0;
+		height: 100dvh;
+		box-sizing: border-box;
+		padding: 64px 0 24px; /* clear of the fixed header */
+	}
+
+	.text {
+		grid-column: 1;
+		grid-row: 1;
+	}
+
+	.intro {
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+		padding-top: 88px;
+	}
+
+	h1,
+	h2 {
+		margin: 0;
+		font-size: clamp(56px, 8.4vw, 136px);
+		font-weight: 600;
+		line-height: 0.95;
+		letter-spacing: -0.04em;
+	}
+
+	.skills {
+		display: grid;
+		gap: 10px;
+	}
+
+	.skills div {
+		display: grid;
+		grid-template-columns: 180px minmax(0, 1fr);
+		gap: 16px;
+	}
+
+	dt,
+	.when {
+		color: var(--color-wheat);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px 24px;
+	}
+
+	.actions a {
+		color: inherit;
+		text-underline-offset: 4px;
+	}
+
+	.actions .pdf {
+		padding: 10px 18px;
+		border-radius: 4px;
+		background: #e9c85b;
+		color: #04151f;
+		font-size: 16px;
+		text-decoration: none;
+	}
+
+	.actions a:focus-visible {
+		outline: 2px solid #e9c85b;
+		outline-offset: 4px;
+	}
+
+	.stop {
+		display: flex;
+		flex-direction: column;
+		gap: 40px;
+		min-height: 90dvh;
+		box-sizing: border-box;
+		/* Between two cities there's room to scroll: that's where the map zooms out, travels and zooms in again */
+		margin-top: 115dvh;
+	}
+
+	.intro + .stop {
+		margin-top: 70dvh;
+	}
+
+	.stop:last-child {
+		padding-bottom: 50dvh;
+	}
+
+	.years,
+	.stat {
+		font-size: clamp(20px, 1.9vw, 28px);
+		line-height: 1.3;
+	}
+
+	.years {
+		margin-top: 12px;
+	}
+
+	.stat b {
+		color: #e9c85b;
+	}
+
+	h3 {
+		margin-bottom: 16px;
+		font-size: 18px;
+		color: #e9c85b;
+	}
+
+	ul {
+		display: grid;
+		gap: 24px;
+		list-style: none;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 180px minmax(0, 1fr);
+		gap: 4px 16px;
+	}
+
+	li div p {
+		max-width: 52ch;
+		margin-top: 4px;
+		opacity: 0.85;
+	}
+
+	h4 {
+		font-size: 20px;
+		line-height: 1.35;
+	}
+
+	h4 span {
+		display: block;
+		color: var(--color-wheat);
+	}
+
+	.print-name {
+		display: none;
+	}
+
+	/* Small screens: the map and art stay at the top, and the text scrolls under them */
+	@media (max-width: 900px) {
+		.cv {
+			display: block;
+		}
+
+		.stage {
+			z-index: 1;
+			height: 46dvh;
+			margin: 0 -16px;
+			padding: 88px 16px 8px;
+			background: var(--color-cv);
+		}
+
+		.intro {
+			padding-top: 24px;
+		}
+
+		.stop:last-child {
+			min-height: 0;
+			padding-bottom: 20dvh;
+		}
+
+		.skills div,
+		li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 2px;
+		}
+	}
+
+	/* ——— Print: a plain CV on white ——— */
+	@media print {
+		.cv {
+			display: block;
+			padding: 0;
+			background: none;
+			color: #000;
+			font-size: 9.5pt;
+			line-height: 1.3;
+		}
+
+		.stage,
+		.actions .pdf,
+		h1 {
+			display: none;
+		}
+
+		.print-name {
+			display: block;
+			font-size: 24pt;
+			line-height: 1.1;
+		}
+
+		.intro {
+			gap: 8pt;
+			padding: 0;
+		}
+
+		.actions {
+			order: -1;
+		}
+
+		.print-name {
+			order: -2;
+		}
+
+		.skills {
+			gap: 2pt;
+		}
+
+		.skills div,
+		li {
+			grid-template-columns: 110pt minmax(0, 1fr);
+		}
+
+		.stop,
+		.intro + .stop,
+		.stop:last-child {
+			display: block;
+			min-height: 0;
+			margin: 0;
+			padding: 9pt 0 0;
+		}
+
+		.sign {
+			display: flex;
+			gap: 8pt;
+			align-items: baseline;
+			border-bottom: 1pt solid #000;
+			break-after: avoid;
+		}
+
+		h2 {
+			font-size: 14pt;
+			letter-spacing: 0;
+		}
+
+		.years,
+		.stat {
+			margin: 0;
+			font-size: 10pt;
+		}
+
+		h3 {
+			margin: 5pt 0 2pt;
+			font-size: 10pt;
+			break-after: avoid;
+		}
+
+		h4 {
+			font-size: 10.5pt;
+		}
+
+		h4 span {
+			display: inline;
+		}
+
+		h4 span::before {
+			content: '·';
+			margin: 0 0.35em;
+		}
+
+		ul {
+			gap: 4pt;
+		}
+
+		li {
+			break-inside: avoid;
+		}
+
+		li div p {
+			max-width: none;
+			margin: 0;
+			opacity: 1;
+		}
+
+		dt,
+		.when,
+		h3,
+		h4 span,
+		.stat b {
+			color: #000;
+		}
+	}
+</style>
+
+<style is:global>
+	@media print {
+		@page {
+			margin: 12mm 16mm;
+		}
+
+		html,
+		body {
+			background: #fff !important;
+		}
+
+		.site-header,
+		.blob,
+		.phone-notice {
+			display: none !important;
+		}
+	}
+</style>
