@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  // Cloudflare Workers, static files only: serves dist/ as it is, so no Astro adapter is needed.
+  // Without this file, `wrangler deploy` tries to set up the project itself and the deploy fails.
+  "name": "asgj-portofolio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
